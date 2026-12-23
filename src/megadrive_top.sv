@@ -87,7 +87,9 @@ module megadrive_top (
     // SNES {R,L,X,A,Right,Left,Down,Up,Start,Select,Y,B} to MD {Z,Y,X,Mode,Start,C,B,A,U,D,L,R}
     // (PCEGT megadrive_menu_probe.sv md_map, non-SF2 layout).
     function automatic [11:0] md_map(input [11:0] j);
-        md_map = {j[11:9], j[2], j[3], j[8], j[0], j[1], j[4], j[5], j[6], j[7]};
+        // Start is also Select: the Companion keeps the Xbox Menu button for the OSD and never sends Start for Xbox BLE pads,
+        // so View (Select) is the only way to start a game from one.
+        md_map = {j[11:9], j[2], j[3] | j[2], j[8], j[0], j[1], j[4], j[5], j[6], j[7]};
     endfunction
 
     // ---------------------------------------------------------------- loader and console
