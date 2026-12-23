@@ -131,7 +131,7 @@ module megadrive_top (
     wire [9:0] pixel_y, frame_height;
     wire [23:0] osd_rgb = {osd_color[4:0], 3'b0, osd_color[9:5], 3'b0, osd_color[14:10], 3'b0};   // BGR5 to RGB8
     // Phase 1 debug indicators (remove when the audio question is closed): four 16x16 boxes at the top left, left to right
-    // init_done, loaded, loader_fault, console_fault. Yellow = 1, dark grey = 0. console_fault is the sticky flag that mutes audio.
+    // init_done, loaded, loader_fault, console_fault. Yellow = 1, dark grey = 0. Rows 2 and 3 show the pad bits (see below).
     reg [3:0] dbg_a = 0, dbg_b = 0;
     always @(posedge clk_pixel) begin
         dbg_a <= {console_fault, loader_fault, loaded, init_done};
@@ -139,8 +139,20 @@ module megadrive_top (
     end
     wire [10:0] dbg_xo = vid_x - 11'd8;
     wire [1:0] dbg_idx = dbg_xo[5:4];
-    wire dbg_on = vid_x >= 11'd8 && vid_x < 11'd72 && vid_y >= 10'd8 && vid_y < 10'd24;
-    wire [23:0] dbg_rgb = dbg_b[dbg_idx] ? 24'hFFD000 : 24'h303030;
+    wire dbg_row1 = vid_x >= 11'd8 && vid_x < 11'd72 && vid_y >= 10'd8 && vid_y < 10'd24;
+    // Rows 2 and 3 (12 boxes each, bit 0 at the left): the Companion's joy1_btns, and the Mega Drive bits after md_map.
+    reg [11:0] dj_a = 0, dj_b = 0, dm_a = 0, dm_b = 0;
+    always @(posedge clk_pixel) begin
+        dj_a <= joy1_btns;           dj_b <= dj_a;
+        dm_a <= md_map(joy1_btns);   dm_b <= dm_a;
+    end
+    wire [3:0] dbg_jidx = dbg_xo[7:4];
+    wire dbg_cols = vid_x >= 11'd8 && vid_x < 11'd200 && dbg_xo[3:0] < 4'd14 && dbg_jidx < 4'd12;
+    wire dbg_row2 = dbg_cols && vid_y >= 10'd28 && vid_y < 10'd44;
+    wire dbg_row3 = dbg_cols && vid_y >= 10'd48 && vid_y < 10'd64;
+    wire dbg_on = dbg_row1 || dbg_row2 || dbg_row3;
+    wire dbg_bit = dbg_row1 ? dbg_b[dbg_idx] : dbg_row2 ? dj_b[dbg_jidx] : dm_b[dbg_jidx];
+    wire [23:0] dbg_rgb = dbg_bit ? 24'hFFD000 : 24'h303030;
     megadrive_video scaler (
         .clk(mclk), .resetn(resetn), .ce(ce_pix), .hblank(hblank), .vblank(vblank),
         .rgb({red, green, blue}), .clk_pixel(clk_pixel), .pixel_resetn(hdmi_reset[2]),
