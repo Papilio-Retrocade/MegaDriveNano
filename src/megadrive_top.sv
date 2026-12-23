@@ -67,6 +67,9 @@ module megadrive_top (
     wire [10:0] oy = vid_y - 11'd176;
     wire [7:0] osd_px = 8'd64 + {1'b0, ox[7:1]};
     wire [7:0] osd_py = 8'd64 + {2'b0, oy[6:1]};
+    // osd_px/osd_py wrap, so the Companion's window test is true everywhere: only show the OSD inside its real 256x128 box
+    // (without this the menu repeats 3 across and 4 down).
+    wire osd_in_box = vid_x >= 11'd256 && vid_x < 11'd512 && vid_y >= 10'd176 && vid_y < 10'd304;
 
     companion_md companion (
         .clk(mclk), .resetn(locked),
@@ -127,11 +130,22 @@ module megadrive_top (
     wire [10:0] pixel_x;
     wire [9:0] pixel_y, frame_height;
     wire [23:0] osd_rgb = {osd_color[4:0], 3'b0, osd_color[9:5], 3'b0, osd_color[14:10], 3'b0};   // BGR5 to RGB8
+    // Phase 1 debug indicators (remove when the audio question is closed): four 16x16 boxes at the top left, left to right
+    // init_done, loaded, loader_fault, console_fault. Yellow = 1, dark grey = 0. console_fault is the sticky flag that mutes audio.
+    reg [3:0] dbg_a = 0, dbg_b = 0;
+    always @(posedge clk_pixel) begin
+        dbg_a <= {console_fault, loader_fault, loaded, init_done};
+        dbg_b <= dbg_a;
+    end
+    wire [10:0] dbg_xo = vid_x - 11'd8;
+    wire [1:0] dbg_idx = dbg_xo[5:4];
+    wire dbg_on = vid_x >= 11'd8 && vid_x < 11'd72 && vid_y >= 10'd8 && vid_y < 10'd24;
+    wire [23:0] dbg_rgb = dbg_b[dbg_idx] ? 24'hFFD000 : 24'h303030;
     megadrive_video scaler (
         .clk(mclk), .resetn(resetn), .ce(ce_pix), .hblank(hblank), .vblank(vblank),
         .rgb({red, green, blue}), .clk_pixel(clk_pixel), .pixel_resetn(hdmi_reset[2]),
         .active_top(resolution[1] ? 6'd0 : 6'd16), .pal(1'b0),
-        .zoom(2'b00), .scanline(2'b00), .overlay(osd_enable), .overlay_rgb(osd_rgb),
+        .zoom(2'b00), .scanline(2'b00), .overlay((osd_enable && osd_in_box) || dbg_on), .overlay_rgb(dbg_on ? dbg_rgb : osd_rgb),
         .osd_x(vid_x), .osd_y(vid_y), .osd_de(),
         .out_rgb(rgb), .hs(out_hs), .vs(out_vs), .de(out_de), .pixel_x(pixel_x), .pixel_y(pixel_y),
         .frame_height(frame_height)
