@@ -24,14 +24,26 @@ add_file -type verilog src/retrocade/sector_dpram.v
 add_file src/mistle/md_xml.hex
 add_file -type verilog src/megadrive_top.sv
 add_file -type cst src/retrocade/megadrive.cst
-add_file -type sdc src/retrocade/megadrive.sdc
+if {[info exists ::env(SDRAM_PHASE)] && $::env(SDRAM_PHASE) == 225} {
+    # PCEGT's 225 degree SDRAM pin clock: PLL phase PSDA 1010 and a 11.630 ns edge shift in the SDC
+    set_option -verilog_define SDRAM_PHASE_225
+    set fh [open src/retrocade/megadrive.sdc r]; set sdc [read $fh]; close $fh
+    file mkdir impl
+    set fh [open impl/megadrive_225.sdc w]; puts $fh [string map {9.304 11.630} $sdc]; close $fh
+    add_file -type sdc impl/megadrive_225.sdc
+} else {
+    add_file -type sdc src/retrocade/megadrive.sdc
+}
 
 set_option -output_base_name megadrive_retrocade
 set_option -synthesis_tool gowinsynthesis
 set_option -top_module megadrive_top
 set_option -verilog_std sysv2017
 set_option -rw_check_on_ram 1
-set_option -place_option 1
+# Variants for the fit check, from the environment (default = the brief: 180 degree SDRAM clock, place option 1)
+set place 1
+if {[info exists ::env(PLACE_OPTION)]} { set place $::env(PLACE_OPTION) }
+set_option -place_option $place
 set_option -use_mspi_as_gpio 1
 set_option -use_sspi_as_gpio 1
 set_option -use_ready_as_gpio 0

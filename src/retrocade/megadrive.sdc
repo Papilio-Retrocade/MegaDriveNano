@@ -31,10 +31,10 @@ set_multicycle_path 1 -hold -from [get_pins {console/u_console/fm/u_jt12/gen_lfo
 // TURBO=0). pwrUp overrides the feedback with zero, so it cannot launch it.
 set_multicycle_path 2 -setup -from [get_pins {console/u_console/M68K/excUnit/alu/pswCcr*/Q}] -to [get_pins {console/u_console/M68K/excUnit/alu/pswCcr*/D console/u_console/M68K/excUnit/alu/ccrCore*/D}]
 set_multicycle_path 1 -hold -from [get_pins {console/u_console/M68K/excUnit/alu/pswCcr*/Q}] -to [get_pins {console/u_console/M68K/excUnit/alu/pswCcr*/D console/u_console/M68K/excUnit/alu/ccrCore*/D}]
-// IR and both ROM address registers capture only on enT1. The nano address
-// register is absorbed into the BSRAM's enabled address port by synthesis.
-set_multicycle_path 2 -setup -from [get_pins {console/u_console/M68K/Ir_*/Q}] -to [get_pins {console/u_console/M68K/microAddr*/D console/u_console/M68K/nanoAddr*/AD*}]
-set_multicycle_path 1 -hold -from [get_pins {console/u_console/M68K/Ir_*/Q}] -to [get_pins {console/u_console/M68K/microAddr*/D console/u_console/M68K/nanoAddr*/AD*}]
+// IR and both ROM address registers capture only on enT1 (fx68k.sv: nanoAddr <= orgAddr under enT1). PCEGT's synthesis
+// absorbed the nano address register into the BSRAM address port (nanoAddr*/AD*); here it stays a flop, so /D is added.
+set_multicycle_path 2 -setup -from [get_pins {console/u_console/M68K/Ir_*/Q}] -to [get_pins {console/u_console/M68K/microAddr*/D console/u_console/M68K/nanoAddr*/D console/u_console/M68K/nanoAddr*/AD*}]
+set_multicycle_path 1 -hold -from [get_pins {console/u_console/M68K/Ir_*/Q}] -to [get_pins {console/u_console/M68K/microAddr*/D console/u_console/M68K/nanoAddr*/D console/u_console/M68K/nanoAddr*/AD*}]
 // ALU operation is latched on enT4; CCR captures on the subsequent enT3.
 // With TURBO=0, even adjacent phi2/phi1 enables are at least 3 MCLKs apart.
 set_multicycle_path 2 -setup -from [get_pins {console/u_console/M68K/excUnit/alu/oper_*/Q}] -to [get_pins {console/u_console/M68K/excUnit/alu/pswCcr*/D console/u_console/M68K/excUnit/alu/ccrCore*/D}]
@@ -47,3 +47,6 @@ set_multicycle_path 1 -hold -from [get_clocks {clk_z80}] -to [get_pins {console/
 set_false_path -from [get_pins {hdmi_reset_2_s0/Q}] -to [get_clocks {clk_serial}]
 report_timing -setup -max_paths 50 -max_common_paths 1
 report_timing -hold -max_paths 25 -max_common_paths 1
+// Retrocade: the OSER10 reset comes from a flop in the same clock, changes only at PLL lock and is released synchronously;
+// the half-cycle (R to F) check to the OSER10 RESET pins is not a data path. Added after build 01 (see CHANGES.md).
+set_false_path -from [get_pins {video/g_serial_reset.reset_sync_s1/Q}] -to [get_pins {video/ser0/RESET video/ser1/RESET video/ser2/RESET}]
