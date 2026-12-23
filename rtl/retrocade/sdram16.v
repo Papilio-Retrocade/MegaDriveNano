@@ -28,8 +28,7 @@ module sdram16
 (
     // SDRAM side
     inout  [15:0]               SDRAM_DQ,
-    // Phase 1: ask for the pin's IO flip-flop, so the register sits at the pin (SDRAM_A_5 missed by 0.74 ns at 180 deg).
-    (* syn_useioff = 1 *) output reg [ROW_WIDTH-1:0]  SDRAM_A,
+    output reg [ROW_WIDTH-1:0]  SDRAM_A,
     output reg [BANK_WIDTH-1:0] SDRAM_BA,
     output                      SDRAM_nCS,
     output reg                  SDRAM_nWE,
