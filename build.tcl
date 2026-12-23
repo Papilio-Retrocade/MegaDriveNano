@@ -1,6 +1,6 @@
 # Papilio Retrocade Mega Drive fit check build. Run from the repo root:
-#   gw_sh build.tcl [video]         video: pcegt (default, megadrive_video.sv) | snes (fallback 1, see CHANGES)
-# Usage with output kept per try: powershell tools/build.ps1 -Name <label>
+#   powershell -File tools/build.ps1 -Name <label>      (keeps the reports of each try under logs/)
+# Variants, as environment variables: SDRAM_PHASE=225 (PCEGT's 225 degree SDRAM clock), PLACE_OPTION=2
 set_device GW2A-LV18PG256C8/I7 -device_version C
 
 set vdir "rtl/mdtang/src"

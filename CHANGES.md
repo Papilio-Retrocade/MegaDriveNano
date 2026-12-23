@@ -9,9 +9,9 @@ copy (git-ignored; copied to the journey evidence folder in papilio-works).
 | Build | What | Logic | Registers | BSRAM | mclk Fmax | Setup / hold violations | check_pins |
 |---|---|---|---|---|---|---|---|
 | 01 `c9cd562` | baseline: PCEGT line doubler, 180 deg SDRAM clock, PCEGT's SDC exceptions as they were | 18,050 / 20,736 (88%) | 9,937 / 16,173 (62%) | 46 / 46 (100%) | **52.069 MHz** | 4 / 0 | OK, 56 ports |
-| 02 `7b19fac` | + SDC: `nanoAddr*/D` multicycle, OSER10 reset false path | 18,050 (88%) | 9,937 | 46 / 46 | **58.282 MHz** | 1 / 0 | OK |
-| 03 `7b19fac`, `SDRAM_PHASE=225` | 02 with PCEGT's own 225 deg SDRAM pin clock (PSDA 1010, 11.630 ns shift) | 18,050 (88%) | 9,937 | 46 / 46 | **58.282 MHz** | **0 / 0** | OK |
-| 04 `7b19fac`, `PLACE_OPTION=2` | 02 with place option 2 (180 deg) | 18,050 (88%) | 9,937 | 46 / 46 | 58.282 MHz | 1 / 0 | OK |
+| 02 SDC edits of `7b19fac` (run just before that commit added the variant switches) | + SDC: `nanoAddr*/D` multicycle, OSER10 reset false path | 18,050 (88%) | 9,937 | 46 / 46 | **58.282 MHz** | 1 / 0 | OK |
+| 03 `12188f7`, `SDRAM_PHASE=225` | 02 with PCEGT's own 225 deg SDRAM pin clock (PSDA 1010, 11.630 ns shift) | 18,050 (88%) | 9,937 | 46 / 46 | **58.282 MHz** | **0 / 0** | OK |
+| 04 `12188f7`, `PLACE_OPTION=2` | 02 with place option 2 (180 deg) | 18,050 (88%) | 9,937 | 46 / 46 | 58.282 MHz | 1 / 0 | OK |
 
 Other numbers (build 03): DSP 0.5 / 24 (one MULT18X18), 60 / 207 I/O. clk_z80 Fmax 40.2 MHz (26.87 needed), clk_pixel 60.2 MHz
 (31.05 needed), mcu_clk 132 MHz. Worst setup slack +1.365 ns (SDRAM read data into mclk). Gowin reports no Fmax for the
