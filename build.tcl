@@ -11,7 +11,7 @@ foreach dir {common fx68k jt12 jt12/adpcm jt12/mixer jt89 peripherals t80 vdp} {
 }
 add_file -type verilog "$vdir/system.sv"
 
-foreach f {megadrive_video.sv megadrive_pll.v dvi_tx.v tmds_encoder.v hdmi_audio_packetizer.sv audio_tone.v audio_sampler_48k.sv} {
+foreach f {megadrive_video.sv dvi_tx.v tmds_encoder.v hdmi_audio_packetizer.sv audio_tone.v audio_sampler_48k.sv} {
     add_file -type verilog rtl/pcegt/$f
 }
 foreach f {sdram16.v megadrive_sdram16.sv md_loader.sv megadrive_console.sv} {
@@ -24,9 +24,14 @@ add_file -type verilog src/retrocade/sector_dpram.v
 add_file src/mistle/md_xml.hex
 add_file -type verilog src/megadrive_top.sv
 add_file -type cst src/retrocade/megadrive.cst
-if {[info exists ::env(SDRAM_PHASE)] && $::env(SDRAM_PHASE) == 225} {
+set phase225 [expr {[info exists ::env(SDRAM_PHASE)] && $::env(SDRAM_PHASE) == 225}]
+if {!$phase225} { add_file -type verilog rtl/pcegt/megadrive_pll.v }
+if {$phase225} {
     # PCEGT's 225 degree SDRAM pin clock: PLL phase PSDA 1010 and a 11.630 ns edge shift in the SDC
-    set_option -verilog_define SDRAM_PHASE_225
+    set fh [open rtl/pcegt/megadrive_pll.v r]; set pll [read $fh]; close $fh
+    file mkdir impl
+    set fh [open impl/megadrive_pll_225.v w]; puts $fh [string map {{.PSDA_SEL("1000")} {.PSDA_SEL("1010")}} $pll]; close $fh
+    add_file -type verilog impl/megadrive_pll_225.v
     set fh [open src/retrocade/megadrive.sdc r]; set sdc [read $fh]; close $fh
     file mkdir impl
     set fh [open impl/megadrive_225.sdc w]; puts $fh [string map {9.304 11.630} $sdc]; close $fh

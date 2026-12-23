@@ -6,11 +6,6 @@
 // Pixel/console ratio is exactly 494/855: one 3420-MCLK console line lasts
 // 1976 pixel clocks, i.e. two fixed 988-pixel HDMI lines and 59.975 Hz for
 // 262-line NTSC frames (real hardware: 59.92 Hz).
-`ifdef SDRAM_PHASE_225
-`define SDRAM_PSDA "1010"   // 225 degrees, PCEGT_TangNano's setting
-`else
-`define SDRAM_PSDA "1000"   // 180 degrees, the Retrocade fit-check brief
-`endif
 module megadrive_pll (
     input wire clkin,
     output wire mclk, clk_sdram, clk_z80, clk_pixel, clk_serial, locked, video_locked
@@ -28,7 +23,7 @@ module megadrive_pll (
     );
     rPLL #(
         .FCLKIN("155.25"), .IDIV_SEL(25), .FBDIV_SEL(8), .ODIV_SEL(16),
-        .PSDA_SEL(`SDRAM_PSDA), .DUTYDA_SEL("1000"), .DYN_SDIV_SEL(2),
+        .PSDA_SEL("1000"), .DUTYDA_SEL("1000"), .DYN_SDIV_SEL(2),
         .CLKFB_SEL("internal"), .CLKOUTD_SRC("CLKOUT"), .DEVICE("GW2A-18C")
     ) main (
         .CLKIN(clk_serial), .CLKOUT(mclk), .CLKOUTP(clk_sdram), .CLKOUTD(clk_z80),
