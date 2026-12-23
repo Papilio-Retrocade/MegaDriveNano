@@ -1,0 +1,8 @@
+impl/
+logs/
+*.fs
+*.bin
+*.vg
+*.mem.bak
+/microrom.mem
+/nanorom.mem
