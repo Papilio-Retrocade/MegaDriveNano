@@ -42,3 +42,51 @@ SDRAM pin clock: it only drives an output pin, so it is checked as mclk-to-clk_s
 * BSRAM is 46 / 46: the VDP, 68000 microcode ROMs, FM tables, line buffer, SD sector buffer and OSD fill it. Phase 1 has no room
   for another BSRAM user without moving something to logic (the FM tables are the first candidate).
 * The SDC edits (b) and the 225 deg choice are judgement calls on constraints, not RTL fixes; both are recorded above.
+
+# Phase 1: bench on the Retrocade (branch `feature/phase1-bench`)
+
+Board: Papilio Retrocade, bitstreams loaded to FPGA SRAM through the Papilio Loader (flash untouched). All builds with the
+SDRAM pin clock at 225 deg unless stated. HDMI seen through OBS; sound judged by ear (the OBS meter reads -100 dBFS for this
+source and is not usable). Test ROMs are commercial and stay local; nothing on this branch contains a ROM.
+
+| Build | Commit | What | Logic | BSRAM | Setup / hold violations |
+|---|---|---|---|---|---|
+| 05 | `f608abc` | Phase 0 baseline at 225 deg (rebuilt: `impl/pnr` held a 180 deg bitstream) | 18,050 (88%) | 46 / 46 | 0 / 0 |
+| 06 | `9e1b582` | OSD gated to its box, debug boxes, Start also on Select | 18,107 (88%) | 46 / 46 | 0 / 0 |
+| 07 | `09227ce`, later reverted | 180 deg, `syn_useioff` on `SDRAM_A` | 18,107 (88%) | 46 / 46 | **1 / 0** (`SDRAM_A_5`, -0.854 ns) |
+
+## Results
+
+* **SDRAM clock phase: 225 deg.** It closes timing with +1.365 ns worst slack and has run on the board all session. At 180 deg
+  `SDRAM_A_5` misses (-0.737 ns in build 02, -0.854 ns in build 07). Gowin ignored `syn_useioff` (the flop stayed 5.85 ns from
+  its pin), so the attribute was reverted (`d1ddf8d`). A pipelined A[5] would need the commands delayed too; not tried.
+* **HDMI mode:** PCEGT's 988-pixel, 31.05 MHz-clock lines are accepted by the capture card; the game picture is full frame.
+* **ROM loader and 16-bit SDRAM engine:** Sonic the Hedgehog (512 KB) and Sonic the Hedgehog 2 (1 MB) load from the SD card
+  through the Companion Cartridge menu and run (title, attract demos, play). With the debug boxes: `init_done` 1, `loaded` 1,
+  `loader_fault` 0, `console_fault` 0.
+* **Sound:** works (heard by Jack).
+* **Xbox pad (BLE):** directions, A, B, X (with `Buttons: XY/AB`) jump; Start works on View. See the pad notes below.
+
+## Changes in this phase
+
+* `src/megadrive_top.sv`: the OSD overlay is gated to its real 256 x 128 box. Before, `osd_px`/`osd_py` wrapped and the
+  Companion's window test was true everywhere, so the menu was drawn 3 across and 4 down.
+* `src/megadrive_top.sv`: debug boxes at the top left (flags row: `init_done`, `loaded`, `loader_fault`, `console_fault`;
+  rows 2 and 3: `joy1_btns` and the `md_map` output). Yellow = 1. Kept for the bench; remove before a release.
+* `src/megadrive_top.sv` `md_map`: Mega Drive Start = Start or Select.
+
+## Pad notes (Xbox Wireless Controller over BLE)
+
+* The Companion uses the Xbox Menu button for the OSD and never forwards it, and the SNES-order Start bit is fed by that
+  button, so no Start reaches any core from an Xbox BLE pad. Here View (Select) is also Start.
+* The Xbox report has an unused slot at bit 2, so the Companion's "first four buttons" are A, B, (nothing), X. With the
+  default `Buttons: YX/BA`: Xbox A = Mega Drive B, B = C, X = X (a 6-button pad button, ignored by Sonic). With
+  `XY/AB` (Settings menu): A = C, B = B, X = A. Y is Companion button 4, which it treats as D-pad Up.
+* The `Buttons:` default is left at `YX/BA`.
+
+## Not done, and limits
+
+* Pad: no second pad, no 6-button games, no USB (wired) pad tried. Only two simple mappers (plain ROM up to 1 MB) tried; no
+  battery RAM, no bank-switched or large games, no Japanese or PAL games.
+* The OSD box sits right of centre (cosmetic).
+* The debug boxes are still in the bitstream. 46 / 46 BSRAM is unchanged: still no room for another BSRAM user.
