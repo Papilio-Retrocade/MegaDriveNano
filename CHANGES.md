@@ -90,3 +90,17 @@ source and is not usable). Test ROMs are commercial and stay local; nothing on t
   battery RAM, no bank-switched or large games, no Japanese or PAL games.
 * The OSD box sits right of centre (cosmetic).
 * The debug boxes are still in the bitstream. 46 / 46 BSRAM is unchanged: still no room for another BSRAM user.
+
+# v0.1.0 release
+
+Build 08 is the release: commit `12e8ce4` plus the README rewrite, 225 deg SDRAM clock (now the default; `SDRAM_PHASE=180`
+builds the old clock), debug boxes removed.
+
+| Build | Commit | What | Logic | BSRAM | Setup / hold violations |
+|---|---|---|---|---|---|
+| 08 | `12e8ce4` | release candidate | 18,206 / 20,736 (88%) | 46 / 46 | 0 / 0 |
+
+Bench check of the release bitstream (SRAM load, Sonic the Hedgehog 2 from the SD card): clean menu, ROM boots to the title
+screen. A second core on the same board (Game Boy) independently reported wrong SDRAM read data at 180 deg and correct data from
+225 to 270 deg, which agrees with using 225 deg. (Reported by that session; not measured here.)
+
