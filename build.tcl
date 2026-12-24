@@ -1,6 +1,6 @@
 # Papilio Retrocade Mega Drive fit check build. Run from the repo root:
 #   powershell -File tools/build.ps1 -Name <label>      (keeps the reports of each try under logs/)
-# Variants, as environment variables: SDRAM_PHASE=225 (PCEGT's 225 degree SDRAM clock), PLACE_OPTION=2
+# Variants, as environment variables: SDRAM_PHASE=180 (the old 180 degree SDRAM clock; default is PCEGT's 225), PLACE_OPTION=2
 set_device GW2A-LV18PG256C8/I7 -device_version C
 
 set vdir "rtl/mdtang/src"
@@ -24,7 +24,8 @@ add_file -type verilog src/retrocade/sector_dpram.v
 add_file src/mistle/md_xml.hex
 add_file -type verilog src/megadrive_top.sv
 add_file -type cst src/retrocade/megadrive.cst
-set phase225 [expr {[info exists ::env(SDRAM_PHASE)] && $::env(SDRAM_PHASE) == 225}]
+# 225 degrees is the default (the 180 degree clock misses SDRAM_A_5 and read data is wrong on the board); SDRAM_PHASE=180 builds the old one
+set phase225 [expr {![info exists ::env(SDRAM_PHASE)] || $::env(SDRAM_PHASE) != 180}]
 if {!$phase225} { add_file -type verilog rtl/pcegt/megadrive_pll.v }
 if {$phase225} {
     # PCEGT's 225 degree SDRAM pin clock: PLL phase PSDA 1010 and a 11.630 ns edge shift in the SDC
