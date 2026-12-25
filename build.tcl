@@ -14,16 +14,30 @@ add_file -type verilog "$vdir/system.sv"
 foreach f {megadrive_video.sv dvi_tx.v tmds_encoder.v hdmi_audio_packetizer.sv audio_tone.v audio_sampler_48k.sv} {
     add_file -type verilog rtl/pcegt/$f
 }
+set ddr3fit [expr {[info exists ::env(DDR3_FIT)] && $::env(DDR3_FIT) == 1}]
+if {$ddr3fit} {
+    # Fit test: module DDR3 in place of the carrier SDRAM (rtl/ddr3fit/, not a working core)
+    add_file -type verilog rtl/retrocade/md_loader.sv
+    foreach f {megadrive_sdram16.sv megadrive_console.sv sdram16_ddr3.v ddr3_controller.v ddr3_rpll.v ddr3_fit_placeholder.v} {
+        add_file -type verilog rtl/ddr3fit/$f
+    }
+} else {
 foreach f {sdram16.v megadrive_sdram16.sv md_loader.sv megadrive_console.sv} {
     add_file -type verilog rtl/retrocade/$f
+}
 }
 foreach f {companion_md.v mcu_spi.v sysctrl.v hid.v osd_u8g2.v sd_card.v sd_rw.v sdcmd_ctrl.v} {
     add_file -type verilog src/mistle/$f
 }
 add_file -type verilog src/retrocade/sector_dpram.v
 add_file src/mistle/md_xml.hex
+if {$ddr3fit} {
+    if {[info exists ::env(DDR3_TOP)]} { add_file -type verilog $::env(DDR3_TOP) } else { add_file -type verilog rtl/ddr3fit/megadrive_top.sv }
+    add_file -type cst rtl/ddr3fit/megadrive.cst
+} else {
 add_file -type verilog src/megadrive_top.sv
 add_file -type cst src/retrocade/megadrive.cst
+}
 set phase225 [expr {[info exists ::env(SDRAM_PHASE)] && $::env(SDRAM_PHASE) == 225}]
 if {!$phase225} { add_file -type verilog rtl/pcegt/megadrive_pll.v }
 if {$phase225} {
@@ -37,7 +51,7 @@ if {$phase225} {
     set fh [open impl/megadrive_225.sdc w]; puts $fh [string map {9.304 11.630} $sdc]; close $fh
     add_file -type sdc impl/megadrive_225.sdc
 } else {
-    add_file -type sdc src/retrocade/megadrive.sdc
+    if {$ddr3fit} { add_file -type sdc rtl/ddr3fit/megadrive.sdc } else { add_file -type sdc src/retrocade/megadrive.sdc }
 }
 
 set_option -output_base_name megadrive_retrocade

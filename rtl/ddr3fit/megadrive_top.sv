@@ -1,0 +1,168 @@
+// Papilio Retrocade Mega Drive core, fit-check top (Phase 0).
+// Papilio Retrocade shell (Tang Primer 20K module GW2A-LV18PG256C8/I7, ESP32-S3 FPGA-Companion, 16-bit SDRAM, HDMI),
+// pin names from snescore origin/retrocade 455bb69 (src/retrocade/snestang.cst) so every port has an IO_LOC.
+// Console from nand2mario/mdtang via dsayphen/PCEGT_TangNano a95afb3; board glue derived from PCEGT's
+// top_tang_nano20k_megadrive.sv. GPL-3.
+module megadrive_top (
+    input  wire        sys_clk,
+    input  wire        s0_n,                  // Key1, active low
+
+    // HDMI TX
+    output wire        tmds_clk_p, tmds_clk_n,
+    output wire [2:0]  tmds_d_p, tmds_d_n,
+
+    // microSD
+    output wire        sdclk,
+    inout  wire        sdcmd,
+    inout  wire [3:0]  sddat,
+
+    // ESP32-S3 FPGA-Companion
+    input  wire        mcu_din,
+    output wire        mcu_dout,
+    input  wire        mcu_clk,
+    input  wire        mcu_ss,
+    output wire        mcu_intn,
+
+    // DDR3 of the module (fit test), instead of the carrier SDRAM
+    inout  wire [15:0] DDR3_DQ,
+    inout  wire [1:0]  DDR3_DQS,
+    output wire [13:0] DDR3_A,
+    output wire [2:0]  DDR3_BA,
+    output wire        DDR3_nWE, DDR3_nRAS, DDR3_nCAS, DDR3_CK, DDR3_nRESET, DDR3_CKE, DDR3_ODT,
+    output wire [1:0]  DDR3_DM
+);
+    localparam MCLK_HZ = 53_740_385;
+
+    // ---------------------------------------------------------------- clocks and resets
+    wire mclk, clk_sdram, clk_z80, clk_pixel, clk_serial, locked, video_locked;
+    megadrive_pll clocks (.*, .clkin(sys_clk));
+
+    wire osd_reset;                       // Companion "reset", also high until the Companion releases it
+    reg [15:0] reset_count = 16'hffff;
+    reg resetn = 0;
+    reg [2:0] button_sync = 0;
+    always @(posedge mclk) button_sync <= {button_sync[1:0], ~s0_n};
+    wire button_reset = button_sync[2];
+    always @(posedge mclk) begin
+        if (!locked || button_reset) begin
+            reset_count <= 16'hffff;
+            resetn <= 0;
+        end else if (reset_count != 0) reset_count <= reset_count - 1'b1;
+        else resetn <= 1;
+    end
+    reg [2:0] pix_reset = 0, hdmi_reset = 0;
+    always @(posedge clk_pixel) pix_reset <= {pix_reset[1:0], resetn && locked};
+    // HDMI raster depends only on the video PLL, so it keeps a signal through console resets.
+    always @(posedge clk_pixel) hdmi_reset <= {hdmi_reset[1:0], video_locked};
+
+    // ---------------------------------------------------------------- Companion (menu, SD card, pads)
+    wire [11:0] joy1_btns, joy2_btns;
+    wire [7:0] ld_data;
+    wire ld_valid, loading;
+    wire osd_enable;
+    wire [14:0] osd_color;
+    wire [10:0] vid_x;
+    wire [9:0] vid_y;
+    // The Companion's 128x64 OSD sits at 64..191 x 64..127 in a 256-wide space; draw it doubled in the middle of 640x480.
+    wire [10:0] ox = vid_x - 11'd256;
+    wire [10:0] oy = vid_y - 11'd176;
+    wire [7:0] osd_px = 8'd64 + {1'b0, ox[7:1]};
+    wire [7:0] osd_py = 8'd64 + {2'b0, oy[6:1]};
+
+    companion_md companion (
+        .clk(mclk), .resetn(locked),
+        .sd_clk(sdclk), .sd_cmd(sdcmd), .sd_dat(sddat),
+        .mcu_din(mcu_din), .mcu_dout(mcu_dout), .mcu_clk(mcu_clk), .mcu_ss(mcu_ss),
+        .mcu_intn(mcu_intn), .mcu_spare(1'b0),
+        .osd_clk(clk_pixel), .osd_enable(osd_enable), .osd_color(osd_color),
+        .osd_x(osd_px), .osd_y(osd_py),
+        .buttons({1'b0, ~s0_n}),
+        .system_reset(osd_reset),
+        .joy1_btns(joy1_btns), .joy2_btns(joy2_btns),
+        .dout(ld_data), .dout_valid(ld_valid), .dout_ready(1'b1), .loading(loading)
+    );
+
+    // SNES {R,L,X,A,Right,Left,Down,Up,Start,Select,Y,B} to MD {Z,Y,X,Mode,Start,C,B,A,U,D,L,R}
+    // (PCEGT megadrive_menu_probe.sv md_map, non-SF2 layout).
+    function automatic [11:0] md_map(input [11:0] j);
+        md_map = {j[11:9], j[2], j[3], j[8], j[0], j[1], j[4], j[5], j[6], j[7]};
+    endfunction
+
+    // ---------------------------------------------------------------- loader and console
+    wire [22:2] host_addr;
+    wire [31:0] host_wdata;
+    wire [3:0] host_be;
+    wire host_req, host_ack, loaded, loader_fault, console_fault, init_done;
+    wire [24:1] rom_words;
+    md_loader loader (
+        .clk(mclk), .resetn(resetn), .loading(loading), .ld_data(ld_data), .ld_valid(ld_valid),
+        .host_addr(host_addr), .host_wdata(host_wdata), .host_be(host_be),
+        .host_req(host_req), .host_ack(host_ack),
+        .rom_words(rom_words), .loaded(loaded), .protocol_fault(loader_fault)
+    );
+
+    wire [3:0] red, green, blue;
+    wire hs, vs, hblank, vblank, ce_pix, interlace, field;
+    wire [1:0] resolution;
+    wire [15:0] audio_left, audio_right;
+    megadrive_console #(.FREQ(MCLK_HZ)) console (
+        .mclk(mclk), .clk_z80(clk_z80), .clk_sdram(clk_sdram), .reset_n(resetn),
+        .loading(loading || !loaded || loader_fault),
+        .pause(1'b0), .console_reset(osd_reset), .j3but(1'b0), .console_region(2'b00),
+        .joy1(md_map(joy1_btns)), .joy2(md_map(joy2_btns)), .rom_size(rom_words),
+        .host_addr(host_addr), .host_wdata(host_wdata), .host_be(host_be),
+        .host_req(host_req), .host_ack(host_ack),
+        .init_done(init_done), .address_fault(console_fault),
+        .clk27(sys_clk),
+        .DDR3_DQ(DDR3_DQ), .DDR3_DQS(DDR3_DQS), .DDR3_A(DDR3_A), .DDR3_BA(DDR3_BA),
+        .DDR3_nWE(DDR3_nWE), .DDR3_nRAS(DDR3_nRAS), .DDR3_nCAS(DDR3_nCAS), .DDR3_CK(DDR3_CK),
+        .DDR3_nRESET(DDR3_nRESET), .DDR3_CKE(DDR3_CKE), .DDR3_ODT(DDR3_ODT), .DDR3_DM(DDR3_DM),
+        .red(red), .green(green), .blue(blue), .hs(hs), .vs(vs), .hblank(hblank), .vblank(vblank),
+        .ce_pix(ce_pix), .interlace(interlace), .field(field), .resolution(resolution),
+        .audio_left(audio_left), .audio_right(audio_right)
+    );
+    wire fault = loader_fault || console_fault;
+
+    // ---------------------------------------------------------------- video: PCEGT line doubler
+    wire [23:0] rgb;
+    wire out_hs, out_vs, out_de;
+    wire [10:0] pixel_x;
+    wire [9:0] pixel_y, frame_height;
+    wire [23:0] osd_rgb = {osd_color[4:0], 3'b0, osd_color[9:5], 3'b0, osd_color[14:10], 3'b0};   // BGR5 to RGB8
+    megadrive_video scaler (
+        .clk(mclk), .resetn(resetn), .ce(ce_pix), .hblank(hblank), .vblank(vblank),
+        .rgb({red, green, blue}), .clk_pixel(clk_pixel), .pixel_resetn(hdmi_reset[2]),
+        .active_top(resolution[1] ? 6'd0 : 6'd16), .pal(1'b0),
+        .zoom(2'b00), .scanline(2'b00), .overlay(osd_enable), .overlay_rgb(osd_rgb),
+        .osd_x(vid_x), .osd_y(vid_y), .osd_de(),
+        .out_rgb(rgb), .hs(out_hs), .vs(out_vs), .de(out_de), .pixel_x(pixel_x), .pixel_y(pixel_y),
+        .frame_height(frame_height)
+    );
+
+    // ---------------------------------------------------------------- audio and HDMI
+    wire clk_audio;
+    wire [15:0] hdmi_left, hdmi_right;
+    wire [19:0] gained_left, gained_right;
+    audio_tone #(.TONE_ENABLE(0)) volume (
+        .clk(mclk), .resetn(resetn), .volume(4'd10), .bass(4'd5), .treble(4'd5),
+        .in_l({audio_left, 4'b0}), .in_r({audio_right, 4'b0}),
+        .out_l(gained_left), .out_r(gained_right)
+    );
+    wire [15:0] sample_left = fault ? 16'b0 : gained_left[19:4];
+    wire [15:0] sample_right = fault ? 16'b0 : gained_right[19:4];
+    audio_sampler_48k #(.CLOCK_HZ(MCLK_HZ)) hdmi_sampler (
+        .clk_sys(mclk), .resetn(resetn && init_done),
+        .audio_left({sample_left, 4'b0}), .audio_right({sample_right, 4'b0}),
+        .clk_audio(clk_audio), .sample_left(hdmi_left), .sample_right(hdmi_right)
+    );
+    dvi_tx #(.HDMI_AUDIO(1), .SERIAL_RESET_SYNC(1), .H_TOTAL(988),
+             .ACTIVE_X(0), .ACTIVE_Y(0), .AUDIO_SAMPLES_PER_PACKET(1),
+             .PREAMBLE_NEXT_LINE(1), .AUDIO_ACR_COUNTER_BITS(15)) video (
+        .clk_pix(clk_pixel), .clk_pix5(clk_serial), .resetn(hdmi_reset[2]),
+        .r(rgb[23:16]), .g(rgb[15:8]), .b(rgb[7:0]), .de(out_de),
+        .hsync(out_hs), .vsync(out_vs), .pix_x(pixel_x), .pix_y(pixel_y),
+        .frame_height(frame_height),
+        .audio_enable(1'b1), .clk_audio(clk_audio), .audio_left(hdmi_left), .audio_right(hdmi_right),
+        .tmds_clk_p(tmds_clk_p), .tmds_clk_n(tmds_clk_n), .tmds_d_p(tmds_d_p), .tmds_d_n(tmds_d_n)
+    );
+endmodule
